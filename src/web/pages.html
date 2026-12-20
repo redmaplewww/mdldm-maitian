@@ -17,6 +17,9 @@
 <div class="bgfx"><i></i><i></i><i></i></div>
 <div class="page" id="app"><div class="empty" style="height:60vh">加载中…</div></div>
 <script src="/static/mt.js"></script>
+<script src="/static/mt-hub.js"></script>
+<script src="/static/mt-tools.js"></script>
+<script src="/static/mt-engage.js"></script>
 <script>
 let S = null, settingsDirty = false;
 let scheduleEditor = null;
@@ -179,10 +182,35 @@ function vSalesLegacy() {
   <div class="btns" style="margin-top:18px">${sync}${O.siteError ? `<span role="status">${esc(O.siteError)}</span>` : ''}</div>`;
 }
 
+let calEventsCache = {};
 function vCalendar() {
-  // 日历：上周、这周、下两周，每天列出这天发的期（已发布 / 已定时 / 等你点 / 计划中）
+  // 日历：上周、这周、下两周，每天列出这天发的期（已发布 / 已定时 / 等你点 / 计划中）+ 中国农历/节气/节假日/调休
   const DAY = 864e5, now = new Date(), dow = (now.getDay() + 6) % 7, mon0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow - 7);
   const days = Array.from({ length: 28 }, (_, i) => new Date(mon0.getTime() + i * DAY)), key = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const startK = key(days[0]), endK = key(days[days.length - 1]), rangeK = `${startK}_${endK}`;
+  const calData = calEventsCache[rangeK] || null;
+  if (!calData) {
+    after = () => {
+      api(`/api/calendar-events?start=${encodeURIComponent(startK)}&end=${encodeURIComponent(endK)}`)
+        .then(d => { calEventsCache[rangeK] = d; if ((location.hash || '').startsWith('#/calendar')) render(); })
+        .catch(() => {});
+    };
+  }
+  const calMeta = (k) => {
+    const info = calData?.days?.[k];
+    if (!info) return '';
+    const tags = [];
+    if (info.holidayType === 'holiday') tags.push('<span class="cal-sub rest">休</span>');
+    else if (info.holidayType === 'workday') tags.push('<span class="cal-sub work">班</span>');
+    if (info.solarTerm) tags.push(`<span class="cal-sub term">${esc(info.solarTerm)}</span>`);
+    else if (info.festivals?.length) {
+      const f = info.festivals.find(x => x.important) || info.festivals[0];
+      tags.push(`<span class="cal-sub ${f.important ? 'fest' : ''}">${esc(f.shortName || f.name)}</span>`);
+    } else if (info.label && info.label !== info.lunar?.text) {
+      tags.push(`<span class="cal-sub">${esc(info.label)}</span>`);
+    }
+    return tags.join('');
+  };
   // 还在等你点发布的平台（比如公众号单独发的那一家）不跟着整期走，单独落在今天，所以期卡片只统计其余平台
   const PEND = ['awaiting_user', 'filled'];
   const st = (e) => { const live = e.tasks.filter(t => !PEND.includes(t.state)), s = live.map(t => t.state), todoN = e.tasks.length - live.length; if (!live.length) return ['todo', '等你点发布']; return s.some(x => ['failed', 'not_logged_in'].includes(x)) ? ['bad', '异常'] : s.every(x => x === 'published' || x === 'skipped') ? (todoN ? ['ok', `已发 ${s.filter(x => x === 'published').length}/${e.tasks.length} 家`] : ['ok', '已发布']) : s.some(x => x === 'published') ? ['ok', '已发 · 部分待发'] : s.some(x => x === 'planned') ? ['plan', '计划中'] : ['sch', '已定时']; };
@@ -201,14 +229,15 @@ function vCalendar() {
   const upcoming = O.episodes.filter(e => e.schedule && Date.parse(e.schedule) > Date.now()).length;
   return `<div class="h1">日历</div><p class="lead">上周到未来两周的分发安排。${upcoming ? `接下来还有 <b>${upcoming}</b> 期要发。` : '接下来没有排期，可以用 <code>hub plan</code> 把下一期放进来。'}</p>
   <div class="panel cal"><div class="cal-h">${'一二三四五六日'.split('').map(x => `<div>周${x}</div>`).join('')}</div><div class="cal-g">${days.map(d => { const k = key(d), list = by[k] || [];
-    return `<div class="cal-d${k === today ? ' today' : ''}${d < new Date(now.getFullYear(), now.getMonth(), now.getDate()) ? ' past' : ''}"><div class="cal-n">${d.getDate() === 1 || d === days[0] ? `${d.getMonth() + 1}/` : ''}${d.getDate()}${k === today ? '<span>今天</span>' : ''}</div>
+    return `<div class="cal-d${k === today ? ' today' : ''}${d < new Date(now.getFullYear(), now.getMonth(), now.getDate()) ? ' past' : ''}"><div class="cal-n"><span class="cal-n-left">${d.getDate() === 1 || d === days[0] ? `${d.getMonth() + 1}/` : ''}${d.getDate()}${k === today ? '<span>今天</span>' : ''}</span><span>${calMeta(k)}</span></div>
       ${list.map(e => { const img = e.covers.length ? `<img src="/cover?id=${encodeURIComponent(e.id)}&k=${e.covers.includes('3x4') ? '3x4' : e.covers[0]}&v=${e.coverVer || ''}" alt="">` : ''; if (e.__solo) { const sv = e.__solo, pend = PEND.includes(sv.state), ms = whenMs(sv.publishedAt), at = Number.isFinite(ms) ? new Date(ms) : null, label = pend ? sv.name : (sv.publishedTitle || sv.title || sv.name); return `<a class="cal-e ${pend ? 'todo' : 'ok'}" href="#/ep/${encodeURIComponent(e.id)}" title="${esc(e.name)} · ${esc(label)}">${img}<div><b>${esc(label)}</b><span><i></i>${pend ? '等你点发布' : `${esc(sv.name)} · ${at ? pad(at.getHours()) + ':' + pad(at.getMinutes()) + ' · ' : ''}已发布`}</span></div></a>`; } const [c, t] = st(e), at = new Date(e.publishAt || e.schedule || e.createdAt);
         const pts = e.tasks.filter(x => x.state === 'published' && Number.isFinite(whenMs(x.publishedAt))).map(x => ({ p: PN[x.platform] || x.name, ms: whenMs(x.publishedAt) })).sort((a, b) => a.ms - b.ms);
         const hm = (ms) => { const d2 = new Date(ms); return pad(d2.getHours()) + ':' + pad(d2.getMinutes()); };
         const spanT = pts.length > 1 && hm(pts[0].ms) !== hm(pts[pts.length - 1].ms) ? hm(pts[0].ms) + '–' + hm(pts[pts.length - 1].ms) : pad(at.getHours()) + ':' + pad(at.getMinutes());
         const tip = pts.map(x => x.p + ' ' + hm(x.ms)).join(' / ');
         return `<a class="cal-e ${c}" href="#/ep/${encodeURIComponent(e.id)}" title="${esc(e.name)}${tip ? ' · ' + esc(tip) : ''}">${img}<div><b>${esc(e.nick)}</b><span><i></i>${spanT} · ${t}${e.views > 1 ? ' · ' + fmt(e.views) : ''}</span></div></a>`; }).join('')}</div>`; }).join('')}</div></div>
-  <div class="cal-lg"><span><i class="ok"></i>已发布</span><span><i class="sch"></i>已定时</span><span><i class="todo"></i>等你点发布</span><span><i class="plan"></i>计划中</span><span><i class="bad"></i>异常</span></div>`;
+  <div class="cal-lg"><span><i class="ok"></i>已发布</span><span><i class="sch"></i>已定时</span><span><i class="todo"></i>等你点发布</span><span><i class="plan"></i>计划中</span><span><i class="bad"></i>异常</span></div>
+  ${calData?.upcomingHotspots?.length ? `<div class="panel" style="margin-top:var(--gap)"><div class="ph"><h3>近期节气与热点排期参考</h3><span class="note">未来 21 天</span></div><div class="cal-hotspots">${calData.upcomingHotspots.map(h => `<div class="cal-hot-item"><b>${esc(h.title)}</b><small>${esc(h.date.slice(5))} · ${esc(h.countdown || '')}</small></div>`).join('')}</div></div>` : ''}`;
 }
 function vArchive() {
   if (!O.episodes.length) return `<div class="h1">档案</div><p class="lead">还没有登记的期数。</p>`;
@@ -516,7 +545,16 @@ async function render(forceSettingsRender = false) {
         if (!settingsDirty) S = Array.isArray(settings?.bilibiliAccounts) ? settings : null;
       }
     }
-    body = h.startsWith('#/ep/') ? await vEpisode(decodeURIComponent(h.slice(5))) : ({ traffic: vTraffic, calendar: vCalendar, convert: vConvert, archive: vArchive, system: vSystem }[key] || vTraffic)();
+    body = h.startsWith('#/ep/') ? await vEpisode(decodeURIComponent(h.slice(5))) : ({
+      traffic: vTraffic,
+      calendar: vCalendar,
+      convert: vConvert,
+      archive: vArchive,
+      system: vSystem,
+      hub: () => { after = () => window.mountHubView?.(); return window.renderHubView ? window.renderHubView(O) : ''; },
+      tools: () => { after = () => window.mountToolsView?.(); return window.renderToolsView ? window.renderToolsView(O) : ''; },
+      engage: () => { after = () => window.mountEngageView?.(); return window.renderEngageView ? window.renderEngageView(O) : ''; },
+    }[key] || vTraffic)();
   } catch (e) { body = `<div class="empty" style="height:40vh">出错了：${esc(e.message)}</div>`; }
   if (h !== (location.hash || '#/traffic')) return;
   if (editingSystem()) return;
@@ -708,7 +746,8 @@ document.addEventListener('change', async (e) => {
 });
 addEventListener('hashchange', () => { if (!location.hash || location.hash === '#/traffic') load(); else render(); scrollTo(0, 0); });
 addEventListener('resize', () => after());
-load(); setInterval(() => { if (!timer && !document.hidden && !document.querySelector('details[open]')) load(); }, 60000);
+function wbCanPoll() { const cur = (location.hash || '#/traffic').slice(2).split('/')[0], tag = document.activeElement?.tagName; return !['hub', 'tools', 'engage'].includes(cur) && !['INPUT', 'TEXTAREA', 'SELECT'].includes(tag); }
+load(); setInterval(() => { if (wbCanPoll() && !timer && !document.hidden && !document.querySelector('details[open]')) load(); }, 60000);
 </script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 config.json
 config.json.bak
-data/
+/data/
 node_modules/
 chrome-profile/
 logs/
