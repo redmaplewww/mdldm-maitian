@@ -20,7 +20,7 @@ function fixture(pages, { noNext = false, auth = false, unchanged = false, neste
   const ctx = vm.createContext({ URL, Date, Set, Map, console,
     withTab:async(url,fn)=>{assert.equal(url,'https://creator.xiaohongshu.com/new/note-manager');try{return await fn(7);}finally{closes++;}},
     evaluate:async(tab,expr)=>{assert.equal(tab,7);return vm.runInContext(expr,browser);}, sleep:async()=>{} });
-  const source = fs.readFileSync(sourceUrl,'utf8').replace(/^import .*from '\.\/driver\.mjs';\n/m,'').replace(/^export /gm,'');
+  const source = fs.readFileSync(sourceUrl,'utf8').replace(/^import .*from '\.\/driver\.mjs';\r?\n/m,'').replace(/^export /gm,'');
   vm.runInContext(source,ctx);
   return {collect:()=>vm.runInContext('collectXhsVideos()',ctx),closes:()=>closes};
 }

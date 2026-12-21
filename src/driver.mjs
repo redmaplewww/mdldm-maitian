@@ -25,6 +25,12 @@ export async function click(tabId, expr) {
   if (mode === 'plugin') return bridge.evaluate(tabId, `(()=>{const e=${expr};if(!e)return false;e.click();return true})()`);
   return (await load()).cdp.click(tabId, expr);
 }
+// 真实鼠标滚轮（触发无限滚动列表的加载观察器）
+export async function wheel(tabId, x, y, deltaY = 600) {
+  const params = { type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY };
+  if (mode === 'plugin') return bridge.call({ op: 'cdp', tabId, method: 'Input.dispatchMouseEvent', params });
+  return (await load()).cdp.send(tabId, 'Input.dispatchMouseEvent', params);
+}
 // 认领已开着的页面（hub submit 用）；插件方式不支持
 export async function adoptTabs(re) { if (mode === 'plugin') throw new Error('插件方式不支持认领页面，请用专用 Chrome（driver: direct）'); return (await load()).shim.adoptTargets(re); }
 export async function withTab(url, fn, { wait = 8000 } = {}) {

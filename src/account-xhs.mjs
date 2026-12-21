@@ -1,4 +1,4 @@
-import { evaluate, withTab, sleep } from './driver.mjs';
+import { evaluate, withTab, sleep, wheel } from './driver.mjs';
 
 const nextButton = `([...document.querySelectorAll('button,[role="button"],a')].find(e => {
   const r = e.getBoundingClientRect(), label = e.getAttribute('aria-label') || e.getAttribute('title') || e.innerText || '';
@@ -8,6 +8,10 @@ const readPage = `(()=>{
   const text = document.body.innerText || '', cards = [...document.querySelectorAll('.note-card')];
   if (/\\/login(?:[/?#]|$)/.test(location.href) || (!cards.length && /扫码登录|手机号登录|验证码登录/.test(text))) return {error:'小红书没有登录'};
   const next = ${nextButton}, total = text.match(/共\\s*(\\d+)\\s*(?:条|篇)|全部\\s*(\\d+)/);
+  const endLoader = [...document.querySelectorAll('.bottom-loading')].some(e => {
+    const r = e.getBoundingClientRect?.();
+    return r && r.height > 0 && getComputedStyle(e).display !== 'none' && /没有更多|暂无更多|已全部加载|已经到底|已到底|共\\s*\\d+\\s*篇笔记/.test(e.innerText || '');
+  });
   return { cards: cards.map(c => {
     let id = ''; try { id = JSON.parse(c.getAttribute('data-impression')).noteTarget.value.noteId; } catch {}
     const text = c.innerText || '';
@@ -16,7 +20,7 @@ const readPage = `(()=>{
       time: (text.match(/\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}/) || [])[0] || '',
       stats: [...c.querySelectorAll('.note-card__stat')].map(e => e.innerText.trim()) };
   }), next: !!next, ended: !!next && (next.disabled || next.getAttribute('aria-disabled') === 'true' || /disabled/.test(String(next.className))),
-  endText: /没有更多了|暂无更多|已全部加载|已经到底|已到底/.test(text), empty: /暂无笔记|还没有发布|暂无内容|暂无数据/.test(text), total: total ? Number(total[1] ?? total[2]) : null };
+  endText: endLoader || /没有更多了|暂无更多|已全部加载|已经到底|已到底/.test(text), empty: /暂无笔记|还没有发布|暂无内容|暂无数据/.test(text), total: total ? Number(total[1] ?? total[2]) : null };
 })()`;
 const count = value => {
   const m = String(value ?? '').replace(/,/g, '').trim().match(/^(\d+(?:\.\d+)?)\s*(万|亿|k|m|w)?$/i);
@@ -55,9 +59,13 @@ export async function collectXhsVideos() {
         if (!changed) throw new Error('小红书翻页后作品列表未变化');
       } else {
         stagnant = all.size === before ? stagnant + 1 : 0;
-        if (stagnant >= 3) throw new Error(`小红书未确认已加载全部作品（已读 ${all.size} 条，无下一页或结束标记）`);
-        await evaluate(tab, `(()=>{let p=document.querySelector('.note-card')?.parentElement;while(p&&!(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight))p=p.parentElement;if(p)p.scrollTop=p.scrollHeight;else window.scrollTo(0,Math.max(document.body.scrollHeight,document.documentElement.scrollHeight))})()`);
-        await sleep(1000); state = await evaluate(tab, readPage);
+        if (stagnant >= 6) throw new Error(`小红书未确认已加载全部作品（已读 ${all.size} 条，无下一页或结束标记）`);
+        const box = await evaluate(tab, `(()=>{let p=document.querySelector('.note-card')?.parentElement;while(p&&!(/auto|scroll/.test(getComputedStyle(p).overflowY)&&p.scrollHeight>p.clientHeight))p=p.parentElement;if(p){p.scrollTop=p.scrollHeight;const r=p.getBoundingClientRect?.();return r&&r.width>0&&r.height>0?{x:r.x+r.width/2,y:r.y+r.height/2}:null;}window.scrollTo(0,Math.max(document.body.scrollHeight,document.documentElement.scrollHeight));return null;})()`);
+        if (typeof wheel === 'function' && box) {
+          await sleep(150);
+          await wheel(tab, box.x, box.y, 600);
+        }
+        await sleep(1200); state = await evaluate(tab, readPage);
       }
     }
     throw new Error('小红书作品超过 500 页，本次未保存，请缩小采集范围');
