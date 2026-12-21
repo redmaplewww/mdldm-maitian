@@ -33,11 +33,21 @@ function loginLight(h) {
   return ['ok', '平台登录 正常'];
 }
 const platformSummary = (h) => loginLight(h)[1].replace(/^平台登录 /, '');
+function lightShort(lc, lt) {
+  const m = /^平台登录 (.+)$/.exec(lt);
+  const s = m ? m[1] : lt;
+  if (/(\d+)\s*家掉线/.test(s)) return s.replace(/(\d+)\s*家掉线/, '掉线 $1');
+  if (/(\d+)\s*个账号待检查/.test(s)) return s.replace(/(\d+)\s*个账号待检查/, '待检 $1');
+  if (s === '还没检') return '未检';
+  if (s === '正常') return '已登录';
+  return s;
+}
 function topbar(O, on) {
   const h = O.health, n = new Date(), [lc, lt] = loginLight(h);
   const nav = [['/', '大屏', 'board'], ['/p#/hub', '素材库', 'hub'], ['/p#/calendar', '日历', 'calendar'], ['/p#/tools', '工具箱', 'tools'], ['/p#/engage', '互动', 'engage'], ['/p#/traffic', '流量', 'traffic'], ['/p#/convert', O.siteSalesOnly ? '销售' : '转化', 'convert'], ['/p#/archive', '档案', 'archive'], ['/p#/system', '系统', 'system']];
-  return `<div class="top"><a class="logo" href="/">麦<i>田</i></a><div class="tag">内容与粉丝监控</div><div class="nav">${nav.map(([u, t, k]) => `<a class="${k === on ? 'on' : ''}" href="${u}">${t}</a>`).join('')}</div>
-    <div class="lights"><span class="light ok">守护进程 运行中</span><span class="light ${h.nas ? 'ok' : 'bad'}">NAS ${h.nas ? '已挂载' : '读不到'}</span><span class="light ${h.chrome ? 'ok' : 'bad'}">专用浏览器 ${h.chrome ? '在线' : '没开'}</span><span class="light ${lc}">${lt}</span></div>
+  const ls = lightShort(lc, lt);
+  return `<div class="top"><a class="logo" href="/">麦<i>田</i></a><div class="nav">${nav.map(([u, t, k]) => `<a class="${k === on ? 'on' : ''}" href="${u}">${t}</a>`).join('')}</div>
+    <a class="lights" href="/p#/system"><span class="light ok" title="守护进程 运行中">守护</span><span class="light ${h.nas ? 'ok' : 'bad'}" title="NAS ${h.nas ? '已挂载' : '读不到'}">NAS</span><span class="light ${h.chrome ? 'ok' : 'bad'}" title="专用浏览器 ${h.chrome ? '在线' : '没开'}">浏览器</span><span class="light ${lc}" title="${esc(lt)}">${esc(ls)}</span></a>
     <div class="clock"><small>${n.getMonth() + 1}/${n.getDate()} 周${'日一二三四五六'[n.getDay()]}</small>${pad(n.getHours())}:${pad(n.getMinutes())}</div></div>`;
 }
 function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1)))); const m = v / p; return (m <= 1 ? 1 : m <= 1.5 ? 1.5 : m <= 2 ? 2 : m <= 3 ? 3 : m <= 4 ? 4 : m <= 5 ? 5 : m <= 7.5 ? 7.5 : 10) * p; }

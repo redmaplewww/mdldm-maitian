@@ -346,11 +346,21 @@ async function syncSales() {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-sales-sync]')) syncSales(); });
 
+function lightShort(lt) {
+  const s = String(lt || '').replace(/^平台登录 /, '');
+  if (/(\d+)\s*家掉线/.test(s)) return s.replace(/(\d+)\s*家掉线/, '掉线 $1');
+  if (/(\d+)\s*个账号待检查/.test(s)) return s.replace(/(\d+)\s*个账号待检查/, '待检 $1');
+  if (s === '还没检') return '未检';
+  if (s === '正常') return '已登录';
+  return s;
+}
 function loginLight(h) {
   const ps = (h.platforms || []).filter(p => !p.disabled);
   const bad = ps.filter(p => p.state && p.state !== 'ok').length, none = !ps.length || ps.every(p => !p.state);
   if (bad) return ['bad', `平台登录 ${bad} 家掉线`];
   if (none) return ['warn', '平台登录 还没检'];
+  const unchecked = ps.filter(p => !p.state).length;
+  if (unchecked) return ['warn', `平台登录 ${unchecked} 个账号待检查`];
   return ['ok', '平台登录 正常'];
 }
 function render() {
@@ -393,10 +403,10 @@ function render() {
   };
   const f0 = O.feed[0];
   $('#screen').innerHTML = `
-  <div class="top"><div class="logo">麦田</div><div class="tag">内容与粉丝监控</div>
+  <div class="top"><div class="logo">麦<i>田</i></div>
     <div class="nav"><a class="on" href="/">大屏</a><a href="/p#/hub">素材库</a><a href="/p#/calendar">日历</a><a href="/p#/tools">工具箱</a><a href="/p#/engage">互动</a><a href="/p#/traffic">流量</a><a href="/p#/convert">${O.siteSalesOnly ? '销售' : '转化'}</a><a href="/p#/archive">档案</a><a href="/p#/system">系统</a></div>
-    <div class="lights"><span class="light ok">守护进程 运行中</span><span class="light ${h.nas ? 'ok' : 'bad'}">NAS ${h.nas ? '已挂载' : '读不到'}</span><span class="light ${h.chrome ? 'ok' : 'bad'}">专用浏览器 ${h.chrome ? '在线' : '没开'}</span>
-      <span class="light ${lc}">${lt}</span></div>
+    <a class="lights" href="/p#/system"><span class="light ok" title="守护进程 运行中">守护</span><span class="light ${h.nas ? 'ok' : 'bad'}" title="NAS ${h.nas ? '已挂载' : '读不到'}">NAS</span><span class="light ${h.chrome ? 'ok' : 'bad'}" title="专用浏览器 ${h.chrome ? '在线' : '没开'}">浏览器</span>
+      <span class="light ${lc}" title="${esc(lt)}">${esc(lightShort(lt))}</span></a>
     <div class="clock" id="clock"></div></div>
 
   <div class="r1">
