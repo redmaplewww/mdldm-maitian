@@ -7,8 +7,14 @@ import { config } from './feishu.mjs';
 
 const profileOf = (settings) => path.resolve((settings.chromeProfile || '~/publish-hub/chrome-profile').replace(/^~(?=\/|$)/, os.homedir()));
 export const PROFILE = profileOf(config);
+const winBases = () => [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA, 'C:\\Program Files', 'C:\\Program Files (x86)'].filter(Boolean);
+const winBins = () => [
+  process.env.CHROME_PATH, config.chromePath,
+  ...winBases().map(d => path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+  ...winBases().map(d => path.join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe')),
+].filter(Boolean);
 const BIN = process.platform === 'win32'
-  ? ([process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA, 'C:\\Program Files'].filter(Boolean).map(d => path.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe')).find(p => fs.existsSync(p)) || 'chrome.exe')
+  ? (winBins().find(p => fs.existsSync(p)) || 'chrome.exe')
   : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const context = new AsyncLocalStorage(), connections = new Map(), owners = new Map();
