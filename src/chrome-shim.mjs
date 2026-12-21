@@ -68,7 +68,7 @@ async function launchChrome({ foreground = false } = {}) {
     fs.mkdirSync(PROFILE, { recursive: true });
     const args = [`--user-data-dir=${PROFILE}`, `--remote-debugging-port=${PORT}`, '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check',
       '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--window-size=1500,1000'];
-    const proc = spawn(BIN, args, { detached: true, stdio: 'ignore' });
+    const proc = spawn(BIN, args, { detached: true, stdio: 'ignore', windowsHide: false });
     let launchError;
     proc.on('error', e => { launchError = e; });
     proc.unref();
